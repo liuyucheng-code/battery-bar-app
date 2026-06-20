@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BatteryBar</string>
+    <string name="accessibility_service_description">BatteryBar 使用无障碍服务检测全屏应用，以便在全屏时自动隐藏电量条。</string>
+</resources>
