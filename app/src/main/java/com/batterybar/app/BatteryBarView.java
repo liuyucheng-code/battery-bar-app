@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -50,6 +51,7 @@ public class BatteryBarView extends View {
 
     /**
      * 绘制电量条：根据电量百分比计算宽度，低于 20% 用红色，否则用绿色。
+     * 每次绘制前先清空画布，避免电量下降时旧条残留造成重影。
      */
     @Override
     protected void onDraw(Canvas canvas) {
@@ -58,7 +60,13 @@ public class BatteryBarView extends View {
         int width = getWidth();
         int height = getHeight();
 
-        if (batteryLevel <= 0f || width <= 0) {
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+
+        if (batteryLevel <= 0f) {
             return;
         }
 
