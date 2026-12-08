@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>BatteryBar · 充电历史曲线预览</title>
+<style>
+  :root{
+    --brand:#4CAF50;
+    --brand-dark:#2E7D32;
+    --ink:#111827;
+    --ink2:#6B7280;
+    --ink3:#9AA3AF;
+    --bg:#F4F6F8;
+    --line:#EAEEF3;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(900px 480px at 10% -12%, rgba(76,175,80,.18), transparent 60%),
+      radial-gradient(760px 420px at 96% -6%, rgba(56,132,255,.13), transparent 62%),
+      #080B0F;
+    color:#E9EFF6;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .wrap{max-width:1800px;margin:0 auto;padding:44px 28px 56px;}
+
+  /* ---------- 页头 ---------- */
+  .head{display:flex;justify-content:space-between;align-items:flex-end;gap:40px;flex-wrap:wrap;margin-bottom:34px;}
+  .brand{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.16em;color:#8CE49A;
+    border:1px solid rgba(140,228,154,.26);background:rgba(76,175,80,.1);padding:6px 12px;border-radius:999px;}
+  .brand i{width:6px;height:6px;border-radius:50%;background:#6FE083;box-shadow:0 0 10px #6FE083;}
+  h1{font-size:33px;line-height:1.2;margin:16px 0 10px;letter-spacing:-.5px;font-weight:700;}
+  h1 em{font-style:normal;color:#7ED88C;}
+  .sub{margin:0;max-width:560px;color:#93A1B1;font-size:13.5px;line-height:1.75;}
+  .notes{display:flex;flex-direction:column;gap:9px;min-width:300px;}
+  .notes .n{display:flex;gap:9px;font-size:12.5px;color:#9DA9B8;line-height:1.5;}
+  .notes .n b{color:#DDE6F0;font-weight:600;}
+  .notes .n i{flex:0 0 auto;width:5px;height:5px;border-radius:50%;background:#4CAF50;margin-top:6px;box-shadow:0 0 0 3px rgba(76,175,80,.14);}
+
+  /* ---------- 手机 ---------- */
+  .stage{display:flex;gap:26px;align-items:flex-start;overflow-x:auto;padding:6px 2px 18px;margin-top:8px;}
+  .stage::-webkit-scrollbar{height:8px;}
+  .stage::-webkit-scrollbar-thumb{background:#1E2A36;border-radius:99px;}
+  .phone{flex:0 0 auto;width:356px;}
+  .frame{background:#05080B;padding:9px;border-radius:44px;
+    box-shadow:0 34px 74px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.075),inset 0 0 0 1px rgba(255,255,255,.05);}
+  .screen{position:relative;height:746px;background:var(--bg);border-radius:36px;overflow:hidden;
+    display:flex;flex-direction:column;color:var(--ink);font-size:14px;}
+  .caption{margin-top:14px;text-align:center;font-size:12px;color:#7D8A99;line-height:1.5;}
+  .caption b{display:block;color:#D6E0EB;font-size:13.5px;font-weight:600;margin-bottom:3px;}
+
+  /* ---------- 状态栏 / 导航 ---------- */
+  .sb{flex:0 0 auto;height:40px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 20px;font-size:12.5px;font-weight:600;color:#1F2937;}
+  .sb-ic{display:flex;align-items:center;gap:5px;}
+  .nav{flex:0 0 auto;height:48px;display:flex;align-items:center;padding:0 12px;}
+  .nav .back{width:34px;height:34px;display:grid;place-items:center;font-size:23px;color:#1F2937;
+    border-radius:50%;cursor:pointer;line-height:1;padding-bottom:2px;}
+  .nav .back:hover{background:rgba(0,0,0,.05);}
+  .nav .ttl{flex:1;text-align:center;font-size:16.5px;font-weight:600;letter-spacing:.2px;}
+  .nav .more{width:34px;height:34px;display:grid;place-items:center;cursor:pointer;border-radius:50%;}
+  .nav .more:hover{background:rgba(0,0,0,.05);}
+  .nav .sp{width:34px;}
+
+  /* ---------- 内容区 ---------- */
+  .body{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 16px 26px;}
+  .body::-webkit-scrollbar{width:0;}
+
+  /* ---------- 主界面 ---------- */
+  .hero{position:relative;overflow:hidden;border-radius:22px;padding:16px 18px 18px;color:#fff;margin-top:2px;
+    background:linear-gradient(135deg,#57C15B 0%,#3A9E45 52%,#1F6E2F 100%);
+    box-shadow:0 14px 30px -14px rgba(46,125,50,.65);}
+  .hero::after{content:"";position:absolute;right:-46px;top:-76px;width:190px;height:190px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.22),rgba(255,255,255,0) 65%);}
+  .hero-top{display:flex;align-items:center;justify-content:space-between;position:relative;}
+  .hero-label{font-size:12.5px;opacity:.85;letter-spacing:.4px;}
+  .hero-live{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;
+    background:rgba(255,255,255,.2);padding:4px 9px;border-radius:999px;}
+  .hero-live i{width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.28);
+    animation:pulse 1.8s ease-out infinite;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.5);}70%{box-shadow:0 0 0 6px rgba(255,255,255,0);}100%{box-shadow:0 0 0 0 rgba(255,255,255,0);}}
+  .hero-num{position:relative;font-size:48px;font-weight:700;letter-spacing:-2px;line-height:1.1;margin-top:8px;
+    font-variant-numeric:tabular-nums;}
+  .hero-num span{font-size:19px;font-weight:600;letter-spacing:0;margin-left:3px;opacity:.9;}
+  .hero-track{position:relative;height:5px;border-radius:99px;background:rgba(255,255,255,.26);margin-top:14px;overflow:hidden;}
+  .hero-track div{height:100%;border-radius:99px;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.7);}
+  .hero-meta{position:relative;font-size:11.5px;opacity:.86;margin-top:9px;}
+
+  .rowcard{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;
+    border-radius:15px;padding:12px 14px;margin-top:10px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
+  .row-t{font-size:13.5px;font-weight:600;}
+  .row-s{font-size:11px;color:#93A0AE;margin-top:3px;}
+  .switch{position:relative;flex:0 0 auto;width:42px;height:24px;border-radius:99px;background:#D8DEE6;
+    cursor:pointer;transition:background .2s;}
+  .switch i{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.24);transition:left .2s;}
+  .switch.on{background:#4CAF50;}
+  .switch.on i{left:21px;}
+
+  .entry{display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:13px 12px 13px 14px;
+    margin-top:14px;cursor:pointer;border:1px solid rgba(76,175,80,.2);
+    box-shadow:0 2px 10px -4px rgba(46,125,50,.18);transition:transform .15s,box-shadow .15s;}
+  .entry:hover{transform:translateY(-1px);box-shadow:0 8px 20px -10px rgba(46,125,50,.35);}
+  .entry-main{flex:1;min-width:0;}
+  .entry-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;}
+  .pill{font-size:10.5px;font-weight:600;color:#2E7D32;background:#E7F5E9;border-radius:99px;padding:1px 7px;}
+  .entry-sub{font-size:11.5px;color:#8B95A3;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .entry-meta{font-size:11px;color:#9AA3AF;margin-top:5px;display:flex;gap:5px;}
+  .entry-spark{flex:0 0 auto;}
+  .chev{font-size:20px;color:#C3CCD6;line-height:1;padding-left:2px;}
+  .foot-note{text-align:center;font-size:10.5px;color:#AEB8C4;margin-top:18px;}
+
+  /* ---------- 列表 ---------- */
+  .sumcard{display:flex;align-items:center;background:#fff;border-radius:16px;padding:13px 24px 13px 4px;margin-top:2px;
+    box-shadow:0 1px 2px rgba(16,24,40,.04);position:relative;cursor:pointer;transition:box-shadow .15s;}
+  .sumcard:hover{box-shadow:0 6px 16px -8px rgba(16,24,40,.22);}
+  .sumcard .go{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:17px;color:#C3CCD6;line-height:1;}
+  .sum-i{flex:1;text-align:center;position:relative;}
+  .sum-i + .sum-i::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:1px;background:var(--line);}
+  .sum-i b{display:block;font-size:16px;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums;}
+  .sum-i b .u{font-size:10px;font-weight:600;color:#9AA3AF;letter-spacing:0;}
+  .sum-i span{display:block;font-size:10px;color:#9AA3AF;margin-top:3px;}
+
+  .sec{font-size:11px;color:#98A2B0;font-weight:600;letter-spacing:.3px;margin:18px 2px 8px;}
+  .card{background:#fff;border-radius:15px;padding:13px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
+  .live{border:1px solid rgba(76,175,80,.32);background:linear-gradient(180deg,#F2FBF3,#fff 70%);
+    padding:12px 12px 6px;box-shadow:0 4px 14px -8px rgba(46,125,50,.35);}
+  .live-head{display:flex;align-items:center;gap:7px;}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:#4CAF50;animation:pulse2 1.6s infinite;}
+  @keyframes pulse2{0%{box-shadow:0 0 0 0 rgba(76,175,80,.55);}70%{box-shadow:0 0 0 7px rgba(76,175,80,0);}100%{box-shadow:0 0 0 0 rgba(76,175,80,0);}}
+  .live-t{font-size:12px;font-weight:600;color:#2E7D32;}
+  .live-badge{margin-left:auto;font-size:10.5px;font-weight:600;color:#fff;background:#4CAF50;border-radius:99px;padding:2px 8px;}
+  .live-body{display:flex;align-items:baseline;justify-content:space-between;margin-top:9px;}
+  .live-num{font-size:14px;color:#6B7280;font-weight:600;font-variant-numeric:tabular-nums;}
+  .live-num b{font-size:22px;color:#1B5E20;letter-spacing:-.5px;}
+  .live-num span{color:#B4BDC8;margin:0 3px;}
+  .live-sub{font-size:10.5px;color:#8B95A3;}
+
+  .rec{display:flex;align-items:center;gap:11px;background:#fff;border-radius:14px;padding:11px 12px;
+    margin-bottom:8px;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:background .15s;}
+  .rec:hover{background:#FBFDFC;}
+  .rec .sp{flex:0 0 auto;width:58px;height:32px;display:grid;place-items:center;background:#F6FAF7;border-radius:9px;}
+  .rec .mid{flex:1;min-width:0;}
+  .rec .t1{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .rec .t2{font-size:11px;color:#8B95A3;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .rec .r{text-align:right;flex:0 0 auto;}
+  .rec .gain{font-size:14px;font-weight:700;color:#2E7D32;font-variant-numeric:tabular-nums;}
+  .rec .spd{font-size:10px;color:#9AA3AF;margin-top:3px;}
+  .list-foot{text-align:center;font-size:10.5px;color:#AEB8C4;margin-top:14px;line-height:1.6;}
+
+  /* ---------- 详情 ---------- */
+  .d-head{padding:2px 2px 0;}
+  .d-big{font-size:40px;font-weight:700;letter-spacing:-1.4px;line-height:1;color:#111827;
+    font-variant-numeric:tabular-nums;}
+  .d-big span{font-size:19px;font-weight:600;color:#7B8695;margin-left:2px;letter-spacing:0;}
+  .d-meta{font-size:12px;color:#8B95A3;margin-top:7px;font-variant-numeric:tabular-nums;}
+  .tags{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap;}
+  .tag{font-size:10.5px;padding:4px 8px;border-radius:7px;background:#E9F6EB;color:#2E7D32;font-weight:600;}
+  .tag.gray{background:#EEF1F5;color:#6B7280;}
+  .tabs{display:flex;background:#E8ECF1;border-radius:10px;padding:3px;margin:14px 0 11px;}
+  .tabs button{flex:1;border:0;background:transparent;padding:7px 0;font-size:12px;color:#6B7280;
+    border-radius:8px;cursor:pointer;font-weight:600;font-family:inherit;transition:.15s;}
+  .tabs button.on{background:#fff;color:#111827;box-shadow:0 1px 3px rgba(16,24,40,.14);}
+  .chart{background:#fff;border-radius:16px;padding:6px 4px 2px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
+  .chart-svg{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;}
+  .chart-cap{display:flex;justify-content:space-between;padding:6px 12px 10px;font-size:10px;color:#A3ADB9;}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:11px;}
+  .stat{background:#fff;border-radius:14px;padding:11px 13px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
+  .stat b{display:block;font-size:16.5px;font-weight:700;letter-spacing:-.3px;font-variant-numeric:tabular-nums;}
+  .stat span{display:block;font-size:10.5px;color:#93A0AE;margin-top:3px;}
+  .insight{display:flex;gap:8px;margin-top:11px;background:#EFF8F0;border-radius:14px;padding:11px 13px;
+    font-size:11.5px;line-height:1.7;color:#2B6B32;}
+  .insight i{flex:0 0 auto;width:16px;height:16px;border-radius:50%;background:#4CAF50;color:#fff;
+    font-size:10px;display:grid;place-items:center;font-style:normal;font-weight:700;margin-top:1px;}
+  .foot-act{display:flex;gap:8px;margin-top:12px;}
+  .foot-act button{flex:1;border:1px solid #DDE4EC;background:#fff;border-radius:11px;padding:9px 0;
+    font-size:12px;color:#4B5563;font-weight:600;font-family:inherit;cursor:pointer;}
+  .foot-act button:hover{border-color:#C3CDD8;}
+
+  /* ---------- 统计 ---------- */
+  .seg{display:inline-flex;background:#E8ECF1;border-radius:10px;padding:3px;margin:2px 0 12px;}
+  .seg span{padding:6px 16px;font-size:12px;border-radius:8px;color:#6B7280;font-weight:600;cursor:pointer;}
+  .seg span.on{background:#fff;color:#111827;box-shadow:0 1px 3px rgba(16,24,40,.14);}
+  .kpi{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+  .kpi .k{background:#fff;border-radius:14px;padding:12px 13px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
+  .kpi .k b{display:block;font-size:20px;font-weight:700;letter-spacing:-.6px;font-variant-numeric:tabular-nums;}
+  .kpi .k b small{font-size:11px;font-weight:600;color:#9AA3AF;letter-spacing:0;margin-left:1px;}
+  .kpi .k span{display:block;font-size:10.5px;color:#93A0AE;margin-top:4px;}
+  .block{background:#fff;border-radius:16px;padding:14px;margin-top:11px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
+  .block h3{margin:0 0 2px;font-size:12.5px;font-weight:600;color:#374151;}
+  .block p{margin:0;font-size:10.5px;color:#9AA3AF;}
+  .bars{display:flex;align-items:flex-end;justify-content:space-between;height:104px;margin-top:16px;gap:6px;}
+  .bar-i{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;}
+  .bar-i .v{font-size:9.5px;color:#8B95A3;margin-bottom:5px;font-variant-numeric:tabular-nums;}
+  .bar-i .b{width:100%;max-width:22px;border-radius:6px 6px 3px 3px;background:linear-gradient(180deg,#66BB6A,#3C9A47);}
+  .bar-i .b.zero{background:#EDF0F4;height:3px !important;border-radius:3px;}
+  .bar-i .x{font-size:10px;color:#9AA3AF;margin-top:7px;}
+  .bar-i .x.on{color:#2E7D32;font-weight:600;}
+  .stack{display:flex;height:10px;border-radius:99px;overflow:hidden;margin-top:14px;background:#EDF0F4;}
+  .stack i{height:100%;}
+  .lgd{display:flex;gap:14px;margin-top:12px;flex-wrap:wrap;}
+  .lgd span{font-size:10.5px;color:#8B95A3;display:flex;align-items:center;gap:5px;}
+  .lgd i{width:7px;height:7px;border-radius:2px;}
+
+  .hint{display:flex;align-items:center;gap:8px;font-size:12px;color:#6F7C8B;margin-top:10px;}
+  .hint kbd{font-family:inherit;background:#141C25;border:1px solid #22303D;color:#9FB0C1;
+    font-size:11px;padding:2px 7px;border-radius:5px;}
+  .page-foot{margin-top:40px;padding-top:18px;border-top:1px solid rgba(255,255,255,.07);
+    font-size:11.5px;color:#5F6C7B;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="head">
+    <div class="head-main">
+      <div class="brand"><i></i>BATTERYBAR · 界面设计预览</div>
+      <h1>充电历史曲线 <em>/ 4 个界面</em></h1>
+      <p class="sub">每次插上充电器自动开始记录，拔掉自动结束。回看时能看到这一次充了多久、每一分钟电量涨到多少、后面为什么变慢。左右滑动查看，界面可点击跳转。</p>
+    </div>
+    <div class="notes">
+      <div class="n"><i></i><span><b>入口</b>放在主界面，不动原有电量条开关</span></div>
+      <div class="n"><i></i><span><b>进行中置顶</b>正在充电的这一次会话实时长曲线</span></div>
+      <div class="n"><i></i><span><b>可触点曲线</b>手指按住拖动能读到任意时刻电量</span></div>
+      <div class="n"><i></i><span><b>纯本地</b>数据存手机里，不联网不耗电</span></div>
+    </div>
+  </div>
+
+  <div class="stage">
+
+    <section class="phone" data-screen="main">
+      <div class="frame"><div class="screen"></div></div>
+      <div class="caption"><b>主界面</b>新增「充电记录」卡片，带上次曲线缩略</div>
+    </section>
+
+    <section class="phone" data-screen="list">
+      <div class="frame"><div class="screen"></div></div>
+      <div class="caption"><b>记录列表</b>按天分组 · 顶部汇总条 / 右上图标进统计</div>
+    </section>
+
+    <section class="phone" data-screen="detail">
+      <div class="frame"><div class="screen"></div></div>
+      <div class="caption"><b>充电详情</b>主视图：可触摸的电量曲线</div>
+    </section>
+
+    <section class="phone" data-screen="stats">
+      <div class="frame"><div class="screen"></div></div>
+      <div class="caption"><b>统计总览</b>周维度趋势 + 充电时段分布</div>
+    </section>
+
+  </div>
+
+  <div class="hint"><kbd>提示</kbd>点「充电记录」→ 点任意一条看曲线（可按住拖动）→ 点顶部汇总条或右上柱状图标看统计。</div>
+
+  <div class="page-foot">
+    <span>BatteryBar · 充电历史曲线 UI 原型 · 2026-12-05</span>
+    <span>数据为演示用假数据，仅用于确认展示形式</span>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+ * 1. 数据与工具
+ * =======================================================*/
+const SESS = {
+  a:    {from:12, to:100, min:86, seed:1},          // 今天 07:12 - 08:38
+  b:    {from:8,  to:100, min:145, seed:2},         // 昨天 23:10 - 01:35
+  c:    {from:35, to:82,  min:45, seed:3},          // 12/3 13:20 - 14:05
+  d:    {from:20, to:96,  min:67, seed:4},          // 12/2 08:05 - 09:12
+  live: {from:18, to:42,  min:24, seed:5}           // 21:40 - 现在
+};
+
+function buildSession({from, to, min, seed = 1}){
+  const pts = [];
+  const a = 0.58, b = 0.77;              // 前 58% 时间充进 77% 电量 —— 快充段
+  for (let m = 0; m <= min; m += 2){
+    const u = m / min;
+    let p = u <= a ? (u / a) * b
+                   : b + (1 - b) * (1 - Math.pow(1 - (u - a) / (1 - a), 1.7));
+    let v = from + (to - from) * p + Math.sin(m * 1.7 + seed) * 0.25;
+    pts.push({m, v: Math.min(to, Math.max(from, v))});
+  }
+  pts[pts.length - 1] = {m: min, v: to};
+  return pts;
+}
+
+const CURVES = {};
+Object.keys(SESS).forEach(k => CURVES[k] = buildSession(SESS[k]));
+
+const pad2 = n => String(n).padStart(2, '0');
+function tAdd(hhmm, m){
+  const [h, mi] = hhmm.split(':').map(Number);
+  const total = h * 60 + mi + m;
+  return pad2(Math.floor(total / 60) % 24) + ':' + pad2(total % 60);
+}
+function at(pts, m){
+  let prev = pts[0];
+  for (const p of pts){
+    if (p.m >= m){
+      if (p.m === prev.m) return p.v;
+      const r = (m - prev.m) / (p.m - prev.m);
+      return prev.v + (p.v - prev.v) * r;
+    }
+    prev = p;
+  }
+  return pts[pts.length - 1].v;
+}
+
+/* Catmull-Rom → 贝塞尔，让折线看起来是圆润的充电曲线 */
+function smooth(q){
+  if (q.length < 2) return '';
+  let d = `M ${q[0].x.toFixed(2)} ${q[0].y.toFixed(2)}`;
+  for (let i = 0; i < q.length - 1; i++){
+    const p0 = q[i - 1] || q[i], p1 = q[i], p2 = q[i + 1], p3 = q[i + 2] || p2;
+    const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)} ${c2x.toFixed(2)} ${c2y.toFixed(2)} ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+  }
+  return d;
+}
+
+let uid = 0;
+
+function spark(pts, w = 58, h = 32, color = '#4CAF50'){
+  const P = 5, lastM = pts[pts.length - 1].m, base = h - P;
+  const vs = pts.map(p => p.v), mn = Math.min(...vs), mx = Math.max(...vs);
+  const span = Math.max(6, mx - mn);
+  const q = pts.map(p => ({
+    x: P + (p.m / lastM) * (w - P * 2),
+    y: base - ((p.v - mn) / span) * (h - P * 2)
+  }));
+  const d = smooth(q);
+  const area = `${d} L ${q[q.length - 1].x.toFixed(2)} ${base} L ${q[0].x.toFixed(2)} ${base} Z`;
+  const gid = 'sp' + (++uid);
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none"
+      style="display:block">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity=".26"/>
+      <stop offset="1" stop-color="${color}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <path d="${area}" fill="url(#${gid})"/>
+    <path d="${d}" stroke="${color}" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="${q[q.length - 1].x.toFixed(2)}" cy="${q[q.length - 1].y.toFixed(2)}" r="2.1" fill="${color}"/>
+  </svg>`;
+}
+
+function statusBar(){
+  return `<div class="sb"><span>22:04</span>
+    <span class="sb-ic">
+      <svg width="17" height="11" viewBox="0 0 17 11" fill="#1F2937">
+        <rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="4.5" width="3" height="6.5" rx="1"/>
+        <rect x="9" y="2" width="3" height="9" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/>
+      </svg>
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="#1F2937" stroke-width="1.5" stroke-linecap="round">
+        <path d="M1 3.5a10 10 0 0 1 14 0"/><path d="M3.4 6.1a6.6 6.6 0 0 1 9.2 0"/><path d="M6 8.7a3.1 3.1 0 0 1 4 0"/>
+      </svg>
+      <svg width="26" height="12" viewBox="0 0 26 12" fill="none">
+        <rect x=".7" y=".7" width="22" height="10.6" rx="3.4" stroke="#1F2937" stroke-opacity=".4"/>
+        <rect x="2.5" y="2.5" width="14" height="7" rx="1.8" fill="#1F2937"/>
+        <path d="M24.3 4.2v3.6a2.2 2.2 0 0 0 0-3.6z" fill="#1F2937" fill-opacity=".45"/>
+      </svg>
+    </span></div>`;
+}
+
+/* =========================================================
+ * 2. 各界面模板
+ * =======================================================*/
+function tMain(){
+  return `${statusBar()}
+  <div class="body">
+    <div class="hero">
+      <div class="hero-top">
+        <span class="hero-label">当前电量</span>
+        <span class="hero-live"><i></i>正在充电</span>
+      </div>
+      <div class="hero-num">42<span>%</span></div>
+      <div class="hero-track"><div style="width:42%"></div></div>
+      <div class="hero-meta">已充 24 分钟 · 预计 22:58 充满</div>
+    </div>
+
+    <div class="rowcard">
+      <div><div class="row-t">顶部电量条</div><div class="row-s">屏幕顶部 2dp 细条 · 低于 20% 变红</div></div>
+      <div class="switch on"><i></i></div>
+    </div>
+    <div class="rowcard">
+      <div><div class="row-t">无障碍服务</div><div class="row-s">全屏应用时自动隐藏电量条</div></div>
+      <div class="switch"><i></i></div>
+    </div>
+    <div class="rowcard">
+      <div><div class="row-t">充满提醒</div><div class="row-s">充到 100% 时提示一次</div></div>
+      <div class="switch on"><i></i></div>
+    </div>
+
+    <div class="entry" data-go="list">
+      <div class="entry-main">
+        <div class="entry-title">充电记录 <span class="pill">4</span></div>
+        <div class="entry-sub">上次 今天 07:12 · 12% → 100%</div>
+        <div class="entry-meta"><span>1h26m</span><span>·</span><span>平均 61%/h</span></div>
+      </div>
+      <div class="entry-spark">${spark(CURVES.a, 60, 38)}</div>
+      <div class="chev">›</div>
+    </div>
+
+    <div class="foot-note">电量数据仅保存在本机</div>
+  </div>`;
+}
+
+function tList(){
+  const row = (time, from, to, dur, gain, spd, pts, go) => `
+    <div class="rec"${go ? ' data-go="detail"' : ''}>
+      <div class="sp">${spark(pts, 56, 30)}</div>
+      <div class="mid">
+        <div class="t1">${time}</div>
+        <div class="t2">${from}% → ${to}% · ${dur}</div>
+      </div>
+      <div class="r"><div class="gain">+${gain}%</div><div class="spd">${spd}</div></div>
+    </div>`;
+
+  return `${statusBar()}
+  <div class="nav"><span class="back" data-go="main">‹</span><span class="ttl">充电记录</span>
+    <span class="more" data-go="stats" title="充电统计">
+      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="#4B5563" stroke-width="1.9" stroke-linecap="round">
+        <path d="M3 15.2V9.4M7.4 15.2V3.4M11.8 15.2v-4.2M16.2 15.2V6.2"/>
+      </svg>
+    </span></div>
+  <div class="body">
+    <div class="sumcard" data-go="stats">
+      <div class="sum-i"><b>4</b><span>本周次数</span></div>
+      <div class="sum-i"><b>5h43m</b><span>充电时长</span></div>
+      <div class="sum-i"><b>53<span class="u">%/h</span></b><span>平均速度</span></div>
+      <span class="go">›</span>
+    </div>
+
+    <div class="sec">正在进行</div>
+    <div class="card live">
+      <div class="live-head">
+        <span class="live-dot"></span><span class="live-t">21:40 – 现在</span>
+        <span class="live-badge">已充 24 分</span>
+      </div>
+      <div class="live-body">
+        <div class="live-num">18% <span>→</span> <b>42%</b></div>
+        <div class="live-sub">预计 22:58 充满</div>
+      </div>
+      <div style="padding:2px 0 6px">${spark(CURVES.live, 296, 52)}</div>
+    </div>
+
+    <div class="sec">今天 · 12 月 5 日 周六</div>
+    ${row('07:12 – 08:38', 12, 100, '1h26m', 88, '61%/h', CURVES.a, true)}
+
+    <div class="sec">昨天 · 12 月 4 日 周五</div>
+    ${row('23:10 – 01:35', 8, 100, '2h25m', 92, '38%/h', CURVES.b, true)}
+
+    <div class="sec">12 月 3 日 周四</div>
+    ${row('13:20 – 14:05', 35, 82, '45m', 47, '63%/h', CURVES.c, true)}
+
+    <div class="sec">12 月 2 日 周三</div>
+    ${row('08:05 – 09:12', 20, 96, '1h07m', 76, '68%/h', CURVES.d, true)}
+
+    <div class="list-foot">只保留最近 90 天、最多 100 条记录<br>更早的数据会自动清理</div>
+  </div>`;
+}
+
+/* ---- 详情页：曲线 ---- */
+const G = {w: 322, h: 196, l: 34, r: 15, t: 12, b: 28};
+const CX = (m, min) => G.l + (m / min) * (G.w - G.l - G.r);
+const CY = v => G.t + (1 - v / 100) * (G.h - G.t - G.b);
+
+function chartBattery(){
+  const pts = CURVES.a, min = 86, start = '07:12', gid = 'gf' + (++uid);
+  const q = pts.map(p => ({x: CX(p.m, min), y: CY(p.v)}));
+  const d = smooth(q);
+  const base = CY(0);
+  const area = `${d} L ${q[q.length - 1].x.toFixed(2)} ${base} L ${q[0].x.toFixed(2)} ${base} Z`;
+
+  // Y 轴刻度
+  let yt = '';
+  [100, 75, 50, 25, 0].forEach(v => {
+    const y = CY(v);
+    yt += `<line x1="${G.l}" y1="${y}" x2="${G.w - G.r}" y2="${y}" stroke="#EDF0F4" stroke-width="1" stroke-dasharray="2 4"/>
+           <text x="${G.l - 8}" y="${y + 3.4}" font-size="9.5" fill="#A3ADB9" text-anchor="end">${v}</text>`;
+  });
+
+  // X 轴刻度
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map(f => {
+    const m = min * f;
+    const anchor = f === 0 ? 'start' : (f === 1 ? 'end' : 'middle');
+    return `<text x="${CX(m, min)}" y="${G.h - 8}" font-size="9.5" fill="#A3ADB9" text-anchor="${anchor}">${tAdd(start, Math.round(m))}</text>`;
+  }).join('');
+
+  const startP = q[0], endP = q[q.length - 1];
+  const tipM = 50, tipV = at(pts, tipM), tipX = CX(tipM, min), tipY = CY(tipV);
+
+  return `<div class="chart-wrap" data-min="86" data-start="07:12"
+        data-from="12" data-to="100" data-seed="1">
+    <svg class="chart-svg" viewBox="0 0 ${G.w} ${G.h}" width="100%">
+      <defs>
+        <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4CAF50" stop-opacity=".3"/>
+          <stop offset=".72" stop-color="#4CAF50" stop-opacity=".06"/>
+          <stop offset="1" stop-color="#4CAF50" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="${gid}s" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#66BB6A"/><stop offset=".55" stop-color="#43A047"/><stop offset="1" stop-color="#2E7D32"/>
+        </linearGradient>
+      </defs>
+
+      <rect x="${G.l}" y="${CY(100)}" width="${G.w - G.l - G.r}" height="${CY(80) - CY(100)}" fill="#2E7D32" opacity=".045"/>
+      <text x="${G.l + 6}" y="${CY(100) + 12}" font-size="9" fill="#9BB8A0">涓流区 80% ↑</text>
+
+      ${yt}
+      <path d="${area}" fill="url(#${gid})"/>
+      <path d="${d}" fill="none" stroke="url(#${gid}s)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <circle cx="${startP.x.toFixed(2)}" cy="${startP.y.toFixed(2)}" r="3.4" fill="#fff" stroke="#4CAF50" stroke-width="2"/>
+      <circle cx="${endP.x.toFixed(2)}" cy="${endP.y.toFixed(2)}" r="8" fill="#4CAF50" opacity=".16"/>
+      <circle cx="${endP.x.toFixed(2)}" cy="${endP.y.toFixed(2)}" r="4.2" fill="#fff" stroke="#2E7D32" stroke-width="2.4"/>
+
+      ${xTicks}
+
+      <g class="tip">
+        <line class="tip-line" x1="${tipX}" y1="${G.t}" x2="${tipX}" y2="${base}"
+              stroke="#4CAF50" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>
+        <circle class="tip-dot" cx="${tipX}" cy="${tipY}" r="4.4" fill="#fff" stroke="#2E7D32" stroke-width="2.2"/>
+        <g class="tip-badge" transform="translate(${Math.min(Math.max(tipX - 44, G.l), G.w - G.r - 88)},${Math.max(tipY - 40, G.t + 2)})">
+          <rect width="88" height="25" rx="7" fill="#1B2A20" opacity=".9"/>
+          <text class="tip-text" x="44" y="16.5" font-size="10.5" fill="#fff" text-anchor="middle"
+                >${tAdd(start, tipM)} · ${Math.round(tipV)}%</text>
+        </g>
+      </g>
+    </svg>
+    <div class="chart-cap"><span>插上充电器</span><span>拔掉 / 充满</span></div>
+  </div>`;
+}
+
+function chartSpeed(){
+  const pts = CURVES.a, min = 86, start = '07:12';
+  const n = 12, slot = (G.w - G.l - G.r) / n, bw = 13;
+  const base = G.h - 26, top = G.t + 6;
+  const rates = [];
+  for (let i = 0; i < n; i++){
+    const t1 = (i / n) * min, t2 = ((i + 1) / n) * min;
+    rates.push(((at(pts, t2) - at(pts, t1)) / (t2 - t1)) * 60);
+  }
+  const maxR = 88;
+  let bars = '';
+  rates.forEach((r, i) => {
+    const hh = Math.max(3, (r / maxR) * (base - top));
+    const x = G.l + i * slot + (slot - bw) / 2;
+    const c = i > 8 ? '#A5D6A7' : '#4CAF50';
+    bars += `<rect x="${x}" y="${base - hh}" width="${bw}" height="${hh}" rx="3" fill="${c}"/>`;
+  });
+  const avgY = base - (61 / maxR) * (base - top);
+  const labels = [0, 0.5, 1].map(f =>
+    `<text x="${CX(min * f, min)}" y="${G.h - 8}" font-size="9.5" fill="#A3ADB9" text-anchor="middle">${tAdd(start, Math.round(min * f))}</text>`
+  ).join('');
+  return `<div class="chart-wrap">
+    <svg class="chart-svg" viewBox="0 0 ${G.w} ${G.h}" width="100%">
+      <text x="${G.l - 8}" y="${top + 4}" font-size="9.5" fill="#A3ADB9" text-anchor="end">80</text>
+      <text x="${G.l - 8}" y="${base + 4}" font-size="9.5" fill="#A3ADB9" text-anchor="end">0</text>
+      <line x1="${G.l}" y1="${base}" x2="${G.w - G.r}" y2="${base}" stroke="#E9EDF2" stroke-width="1"/>
+      ${bars}
+      <line x1="${G.l}" y1="${avgY}" x2="${G.w - G.r}" y2="${avgY}" stroke="#F0A24B" stroke-width="1.2" stroke-dasharray="3 3"/>
+      <text x="${G.w - G.r}" y="${avgY - 5}" font-size="9" fill="#D08A38" text-anchor="end">均值 61</text>
+      ${labels}
+    </svg>
+    <div class="chart-cap"><span>单位：%/小时 · 每 7 分钟一段</span><span>峰值 81%/h</span></div>
+  </div>`;
+}
+
+function tDetail(tab){
+  const speed = tab === 'speed';
+  return `${statusBar()}
+  <div class="nav"><span class="back" data-go="list">‹</span><span class="ttl">充电详情</span><span class="sp"></span></div>
+  <div class="body">
+    <div class="d-head">
+      <div class="d-big">+88<span>%</span></div>
+      <div class="d-meta">12% → 100% · 今天 07:12 – 08:38</div>
+      <div class="tags"><span class="tag">快充</span><span class="tag gray">1 小时 26 分</span><span class="tag gray">已充满</span></div>
+    </div>
+
+    <div class="tabs">
+      <button class="${speed ? '' : 'on'}" data-tab="battery">电量曲线</button>
+      <button class="${speed ? 'on' : ''}" data-tab="speed">充电速度</button>
+    </div>
+
+    <div class="chart">${speed ? chartSpeed() : chartBattery()}</div>
+
+    <div class="stats">
+      <div class="stat"><b>1h26m</b><span>充电时长</span></div>
+      <div class="stat"><b>88%</b><span>充入电量</span></div>
+      <div class="stat"><b>61%/h</b><span>平均速度</span></div>
+      <div class="stat"><b>81%/h</b><span>峰值速度</span></div>
+    </div>
+
+    <div class="insight">
+      <i>i</i>
+      <span>前 50 分钟就充到 80%，最后 20% 用了 36 分钟——这是电池保护机制。想快点走，充到 80% 就够了。</span>
+    </div>
+
+    <div class="foot-act"><button>导出 CSV</button><button>分享截图</button></div>
+  </div>`;
+}
+
+function tStats(){
+  const days = [
+    {x: '一', v: 0}, {x: '二', v: 0}, {x: '三', v: 67}, {x: '四', v: 45},
+    {x: '五', v: 145}, {x: '六', v: 110, on: true}, {x: '日', v: 0}
+  ];
+  const maxV = 145;
+  const bars = days.map(d => {
+    const hh = d.v === 0 ? 0 : Math.round((d.v / maxV) * 78);
+    return `<div class="bar-i">
+      <div class="v" style="${d.v ? '' : 'opacity:.35'}">${d.v ? Math.round(d.v / 60 * 10) / 10 + 'h' : '-'}</div>
+      <div class="b ${d.v === 0 ? 'zero' : ''}" style="height:${d.v === 0 ? 3 : hh}px"></div>
+      <div class="x ${d.on ? 'on' : ''}">${d.x}</div>
+    </div>`;
+  }).join('');
+
+  return `${statusBar()}
+  <div class="nav"><span class="back" data-go="list">‹</span><span class="ttl">充电统计</span><span class="sp"></span></div>
+  <div class="body">
+    <div class="seg"><span class="on">本周</span><span>本月</span><span>全部</span></div>
+
+    <div class="kpi">
+      <div class="k"><b>4<small> 次</small></b><span>充电次数</span></div>
+      <div class="k"><b>5h43m</b><span>累计充电时长</span></div>
+      <div class="k"><b>303<small>%</small></b><span>累计充入电量</span></div>
+      <div class="k"><b>53<small>%/h</small></b><span>平均充电速度</span></div>
+    </div>
+
+    <div class="block">
+      <h3>每日充电时长</h3>
+      <p>本周 7 天 · 周六充电最多</p>
+      <div class="bars">${bars}</div>
+    </div>
+
+    <div class="block">
+      <h3>充电时段分布</h3>
+      <p>你最常在什么时候充电</p>
+      <div class="stack">
+        <i style="width:44.6%;background:#2E7D32"></i>
+        <i style="width:13.1%;background:#66BB6A"></i>
+        <i style="width:42.3%;background:#A5D6A7"></i>
+      </div>
+      <div class="lgd">
+        <span><i style="background:#2E7D32"></i>上午 2h33m</span>
+        <span><i style="background:#66BB6A"></i>下午 45m</span>
+        <span><i style="background:#A5D6A7"></i>夜间 2h25m</span>
+      </div>
+    </div>
+
+    <div class="block">
+      <h3>一点观察</h3>
+      <p>本周最快的一次是周三早上，平均 68%/h；最慢的是夜间那次 2h25m。睡前充到 80% 左右，第二天更耐用。</p>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+ * 3. 渲染 & 交互
+ * =======================================================*/
+const TPL = {main: tMain, list: tList, stats: tStats};
+
+function render(phone){
+  const scr = phone.dataset.screen || 'main';
+  const tab = phone.dataset.tab || 'battery';
+  phone.querySelector('.screen').innerHTML =
+    scr === 'detail' ? tDetail(tab) : TPL[scr]();
+  if (scr === 'detail' && tab === 'battery') wireChart(phone);
+}
+
+function wireChart(phone){
+  const wrap = phone.querySelector('.chart-wrap');
+  if (!wrap) return;
+  const svg = wrap.querySelector('.chart-svg');
+  const min = +wrap.dataset.min, start = wrap.dataset.start;
+  const pts = buildSession({from: +wrap.dataset.from, to: +wrap.dataset.to,
+                            min, seed: +wrap.dataset.seed});
+  const tipLine = svg.querySelector('.tip-line');
+  const tipDot = svg.querySelector('.tip-dot');
+  const tipBadge = svg.querySelector('.tip-badge');
+  const tipText = svg.querySelector('.tip-text');
+
+  function move(clientX){
+    const r = svg.getBoundingClientRect();
+    let ratio = (clientX - r.left) / r.width;
+    ratio = Math.max(0, Math.min(1, ratio));
+    let m = ((ratio * G.w - G.l) / (G.w - G.l - G.r)) * min;
+    m = Math.max(0, Math.min(min, m));
+
+    const v = at(pts, m), x = CX(m, min), y = CY(v);
+    tipLine.setAttribute('x1', x); tipLine.setAttribute('x2', x);
+    tipDot.setAttribute('cx', x); tipDot.setAttribute('cy', y);
+    const bx = Math.min(Math.max(x - 44, G.l), G.w - G.r - 88);
+    const by = Math.max(y - 40, G.t + 2);
+    tipBadge.setAttribute('transform', `translate(${bx},${by})`);
+    tipText.textContent = `${tAdd(start, Math.round(m))} · ${Math.round(v)}%`;
+  }
+
+  svg.addEventListener('pointermove', e => move(e.clientX));
+  svg.addEventListener('pointerdown', e => move(e.clientX));
+}
+
+document.addEventListener('click', e => {
+  const sw = e.target.closest('.switch');
+  if (sw){ sw.classList.toggle('on'); return; }
+
+  const go = e.target.closest('[data-go]');
+  if (go){
+    const phone = go.closest('.phone');
+    phone.dataset.screen = go.dataset.go;
+    if (go.dataset.go !== 'detail') phone.dataset.tab = 'battery';
+    render(phone);
+    return;
+  }
+
+  const tab = e.target.closest('[data-tab]');
+  if (tab){
+    const phone = tab.closest('.phone');
+    phone.dataset.tab = tab.dataset.tab;
+    render(phone);
+  }
+});
+
+document.querySelectorAll('.phone').forEach(p => {
+  if (!p.dataset.tab) p.dataset.tab = 'battery';
+  render(p);
+});
+</script>
+</body>
+</html>

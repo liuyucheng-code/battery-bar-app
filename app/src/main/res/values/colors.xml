@@ -1,5 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 电量条颜色，保持原样 -->
     <color name="green">#4CAF50</color>
     <color name="red">#F44336</color>
+
+    <!-- 充电记录界面配色 -->
+    <color name="brand_green">#4CAF50</color>
+    <color name="brand_dark">#2E7D32</color>
+    <color name="brand_ink">#1B5E20</color>
+    <color name="brand_soft">#E9F6EB</color>
+    <color name="bg_app">#F4F6F8</color>
+    <color name="ink">#111827</color>
+    <color name="ink2">#6B7280</color>
+    <color name="ink3">#9AA3AF</color>
+    <color name="ink4">#C3CCD6</color>
+    <color name="line">#EAEEF3</color>
+    <color name="card">#FFFFFF</color>
+    <color name="tab_bar">#E8ECF1</color>
+    <color name="live_bg">#F2FBF3</color>
 </resources>

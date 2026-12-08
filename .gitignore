@@ -52,3 +52,7 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+
+*.apk
+/.workbuddy/

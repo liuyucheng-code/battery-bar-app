@@ -26,6 +26,21 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ChargingHistoryActivity"
+            android:exported="false"
+            android:label="充电记录" />
+
+        <activity
+            android:name=".ChargingDetailActivity"
+            android:exported="false"
+            android:label="充电详情" />
+
+        <activity
+            android:name=".ChargingStatsActivity"
+            android:exported="false"
+            android:label="充电统计" />
+
         <service
             android:name=".BatteryBarService"
             android:exported="false"
@@ -46,6 +61,12 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
     </application>
 
