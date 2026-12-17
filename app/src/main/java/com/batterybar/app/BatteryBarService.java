@@ -309,7 +309,12 @@ public class BatteryBarService extends Service {
             return;
         }
         int pct = Math.round(level * 100f / scale);
-        ChargeRecorder.onBattery(this, pct, status, plugged != 0, System.currentTimeMillis());
+        // 广播里的温度单位是 0.1℃；个别机型不带或给出离谱数值，按「没有温度」处理
+        int tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, ChargeStore.NO_TEMP);
+        if (tempTenths < -500 || tempTenths > 1000) {
+            tempTenths = ChargeStore.NO_TEMP;
+        }
+        ChargeRecorder.onBattery(this, pct, status, plugged != 0, tempTenths, System.currentTimeMillis());
 
         // 只要电量降下来了，就认为「这一轮充满提醒」还没发过
         if (pct < 100) {

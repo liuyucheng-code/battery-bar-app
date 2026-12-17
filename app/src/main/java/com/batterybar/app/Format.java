@@ -64,6 +64,16 @@ public final class Format {
         return speedValue(percentPerHour) + "%/h";
     }
 
+    /** 温度（入参是 0.1℃ 整数）→ 34.5，用于 CSV */
+    public static String tempValue(int tenths) {
+        return String.format(Locale.CHINA, "%.1f", tenths / 10f);
+    }
+
+    /** 温度（入参是 0.1℃ 整数）→ 34.5℃ */
+    public static String temp(int tenths) {
+        return tempValue(tenths) + "℃";
+    }
+
     /** 今天 / 昨天 / 12 月 3 日 */
     public static String dayLabel(long ms) {
         Calendar now = Calendar.getInstance();

@@ -153,33 +153,73 @@ public class ChargingDetailActivity extends Activity {
     private String buildInsight() {
         long duration = session.durationMs();
         int gain = session.gain();
+        String base;
 
         if (gain <= 0) {
-            return "这次电量没有增加，可能是插上后很快就拔掉了。";
-        }
+            base = "这次电量没有增加，可能是插上后很快就拔掉了。";
+        } else {
+            long t80 = 0;
+            for (long[] p : points) {
+                if (p[1] >= 80) {
+                    t80 = p[0];
+                    break;
+                }
+            }
 
-        long t80 = 0;
+            if (t80 > 0) {
+                long to80 = Math.max(0, (t80 - session.startMs) / 60_000L);
+                long rest = Math.max(0, duration / 60_000L - to80);
+                if (session.endLevel >= 100) {
+                    base = "前 " + to80 + " 分钟就充到 80%，最后 " + rest + " 分钟补了剩下 "
+                            + (session.endLevel - 80) + "%。80% 之后是电池的保护性慢充，"
+                            + "赶时间的话充到 80% 就够用了。";
+                } else {
+                    base = "前 " + to80 + " 分钟充到 80%，整次用时 " + Format.durationCn(duration)
+                            + "，最后停在 " + session.endLevel + "%。";
+                }
+            } else {
+                base = "这次从 " + session.startLevel + "% 充到 " + session.endLevel + "%，用了 "
+                        + Format.durationCn(duration) + "。";
+            }
+        }
+        return base + tempInsight();
+    }
+
+    /** 电池温度的一句话结论；这次记录没有温度数据时返回空串。 */
+    private String tempInsight() {
+        int maxT = ChargeStore.NO_TEMP;
+        int maxLevel = 0;
+        int lastT = ChargeStore.NO_TEMP;
         for (long[] p : points) {
-            if (p[1] >= 80) {
-                t80 = p[0];
-                break;
+            if (p.length < 3 || p[2] == ChargeStore.NO_TEMP) {
+                continue;
+            }
+            int t = (int) p[2];
+            if (maxT == ChargeStore.NO_TEMP || t > maxT) {
+                maxT = t;
+                maxLevel = (int) p[1];
+            }
+            lastT = t;
+        }
+        if (maxT == ChargeStore.NO_TEMP) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("电池温度最高 ").append(Format.temp(maxT))
+                .append("（充到 ").append(maxLevel).append("% 时）");
+        if (lastT < maxT) {
+            sb.append(session.isActive() ? "，目前 " : "，结束时 ").append(Format.temp(lastT));
+        }
+        return sb.append("。").toString();
+    }
+
+    /** 这次记录里是否有任何温度数据（老版本记录的会话没有）。 */
+    private boolean hasTemp() {
+        for (long[] p : points) {
+            if (p.length > 2 && p[2] != ChargeStore.NO_TEMP) {
+                return true;
             }
         }
-
-        if (t80 > 0) {
-            long to80 = Math.max(0, (t80 - session.startMs) / 60_000L);
-            long rest = Math.max(0, duration / 60_000L - to80);
-            if (session.endLevel >= 100) {
-                return "前 " + to80 + " 分钟就充到 80%，最后 " + rest + " 分钟补了剩下 "
-                        + (session.endLevel - 80) + "%。80% 之后是电池的保护性慢充，"
-                        + "赶时间的话充到 80% 就够用了。";
-            }
-            return "前 " + to80 + " 分钟充到 80%，整次用时 " + Format.durationCn(duration)
-                    + "，最后停在 " + session.endLevel + "%。";
-        }
-
-        return "这次从 " + session.startLevel + "% 充到 " + session.endLevel + "%，用了 "
-                + Format.durationCn(duration) + "。";
+        return false;
     }
 
     /** 峰值速度：取 10 分钟以上窗口里最快的平均速度，避免单点抖动。 */
@@ -223,7 +263,7 @@ public class ChargingDetailActivity extends Activity {
         tabSpeed.setTextColor(battery ? 0xFF6B7280 : 0xFF111827);
 
         if (battery) {
-            captionLeft.setText("插上充电器");
+            captionLeft.setText(hasTemp() ? "插上充电器 · 橙线为电池温度" : "插上充电器");
             captionRight.setText(session.isActive() ? "记录中" : session.reasonText());
         } else {
             long span = endTs() - session.startMs;
@@ -240,9 +280,13 @@ public class ChargingDetailActivity extends Activity {
 
     private void exportCsv() {
         StringBuilder sb = new StringBuilder();
-        sb.append("时间,电量(%)\n");
+        sb.append("时间,电量(%),温度(℃)\n");
         for (long[] p : points) {
-            sb.append(Format.stamp(p[0])).append(',').append(p[1]).append('\n');
+            sb.append(Format.stamp(p[0])).append(',').append(p[1]).append(',');
+            if (p.length > 2 && p[2] != ChargeStore.NO_TEMP) {
+                sb.append(Format.tempValue((int) p[2]));
+            }
+            sb.append('\n');
         }
 
         File dir = getExternalFilesDir(null);

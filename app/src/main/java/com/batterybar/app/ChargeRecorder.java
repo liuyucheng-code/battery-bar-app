@@ -40,11 +40,13 @@ public final class ChargeRecorder {
     /**
      * 收到电量变化 / 定时采样时调用。
      *
-     * @param level   当前电量 0~100
-     * @param status  BatteryManager.BATTERY_STATUS_*
-     * @param plugged 是否插着充电器
+     * @param level       当前电量 0~100
+     * @param status      BatteryManager.BATTERY_STATUS_*
+     * @param plugged     是否插着充电器
+     * @param tempTenths  电池温度（0.1℃），广播没带温度时传 {@link ChargeStore#NO_TEMP}
      */
-    public static void onBattery(Context context, int level, int status, boolean plugged, long now) {
+    public static void onBattery(Context context, int level, int status, boolean plugged,
+                                 int tempTenths, long now) {
         ChargeStore store = ChargeStore.get(context);
         int pct = Math.max(0, Math.min(100, level));
 
@@ -76,7 +78,7 @@ public final class ChargeRecorder {
             resumeIfPossible(store, now);
         }
         if (activeId == null) {
-            long id = store.startSession(now, pct);
+            long id = store.startSession(now, pct, tempTenths);
             if (id > 0) {
                 activeId = id;
                 lastTs = now;
@@ -86,7 +88,7 @@ public final class ChargeRecorder {
         }
 
         if (now - lastTs >= MIN_POINT_INTERVAL_MS || pct != lastLevel) {
-            store.addPoint(activeId, now, pct);
+            store.addPoint(activeId, now, pct, tempTenths);
             lastTs = now;
             lastLevel = pct;
         }

@@ -43,9 +43,13 @@ public class ChargeChartView extends View {
     private final Paint tipTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint emptyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint avgLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tempPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tempDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tempLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Path curvePath = new Path();
     private final Path areaPath = new Path();
+    private final Path tempPath = new Path();
     private final RectF rect = new RectF();
 
     private float padL;
@@ -59,6 +63,10 @@ public class ChargeChartView extends View {
     private long endMs;
     private int mode = MODE_BATTERY;
     private int tipIndex = -1;
+    /** 本次会话是否有温度数据；老记录没有温度就不画右轴。 */
+    private boolean hasTemp;
+    private float tempLo;
+    private float tempHi;
 
     public ChargeChartView(Context context) {
         super(context);
@@ -122,15 +130,62 @@ public class ChargeChartView extends View {
         avgLinePaint.setStrokeWidth(density * 1.2f);
         avgLinePaint.setColor(0xFFF0A24B);
         avgLinePaint.setPathEffect(new DashPathEffect(new float[]{density * 3, density * 3}, 0));
+
+        tempPaint.setStyle(Paint.Style.STROKE);
+        tempPaint.setStrokeWidth(Ui.dp(getContext(), 1.9f));
+        tempPaint.setColor(0xFFF08A24);
+        tempPaint.setStrokeCap(Paint.Cap.ROUND);
+        tempPaint.setStrokeJoin(Paint.Join.ROUND);
+
+        tempDotPaint.setStyle(Paint.Style.FILL);
+        tempDotPaint.setColor(0xFFF08A24);
+
+        tempLabelPaint.setColor(0xFFD9822B);
+        tempLabelPaint.setTextSize(Ui.sp(getContext(), 9.5f));
+        tempLabelPaint.setTextAlign(Paint.Align.LEFT);
     }
 
-    /** 设置数据；points 每条是 {时间戳, 电量}，按时间升序。 */
+    /**
+     * 设置数据；points 每条是 {时间戳, 电量, 温度}，按时间升序。
+     * 温度是 0.1℃ 整数，没有温度的点为 {@link ChargeStore#NO_TEMP}。
+     */
     public void setData(List<long[]> pts, long start, long end) {
         points = pts == null ? new ArrayList<>() : pts;
         startMs = start;
         endMs = end;
         tipIndex = -1;
+        computeTempRange();
         invalidate();
+    }
+
+    /** 按本次数据算温度轴的上下界：上下各留 2℃，取 5℃ 整数刻度，区间至少 10℃、且为 10 的倍数。 */
+    private void computeTempRange() {
+        int min = Integer.MAX_VALUE;
+        int max = Integer.MIN_VALUE;
+        for (long[] p : points) {
+            if (p.length < 3 || p[2] == ChargeStore.NO_TEMP) {
+                continue;
+            }
+            int t = (int) p[2];
+            if (t < min) {
+                min = t;
+            }
+            if (t > max) {
+                max = t;
+            }
+        }
+        hasTemp = min != Integer.MAX_VALUE;
+        if (!hasTemp) {
+            return;
+        }
+        float lo = (float) (Math.floor((min / 10f - 2f) / 5f) * 5f);
+        float hi = (float) (Math.ceil((max / 10f + 2f) / 5f) * 5f);
+        if (hi - lo < 10f) {
+            hi = lo + 10f;
+        }
+        hi = lo + (float) (Math.ceil((hi - lo) / 10f) * 10f);
+        tempLo = lo;
+        tempHi = hi;
     }
 
     public void setMode(int newMode) {
@@ -157,7 +212,8 @@ public class ChargeChartView extends View {
         }
 
         float left = padL;
-        float right = w - padR;
+        float right = (mode == MODE_BATTERY && hasTemp)
+                ? w - Ui.dp(getContext(), 36) : w - padR;
         float top = padT;
         float bottom = h - padB;
 
@@ -227,8 +283,59 @@ public class ChargeChartView extends View {
         dotStrokePaint.setColor(0xFF2E7D32);
         canvas.drawCircle(ex, ey, Ui.dp(getContext(), 4.2f), dotStrokePaint);
 
+        if (hasTemp) {
+            drawTempAxis(canvas, right, top, bottom);
+            drawTempCurve(canvas, left, right, top, bottom);
+        }
+
         drawXLabels(canvas, left, right, bottom, 5);
         drawTip(canvas, left, right, top, bottom);
+    }
+
+    /** 右侧温度刻度：上/中/下三档。 */
+    private void drawTempAxis(Canvas canvas, float right, float top, float bottom) {
+        float x = right + Ui.dp(getContext(), 5);
+        float mid = (tempLo + tempHi) / 2f;
+        drawTempTick(canvas, x, tempHi, top, bottom);
+        drawTempTick(canvas, x, mid, top, bottom);
+        drawTempTick(canvas, x, tempLo, top, bottom);
+    }
+
+    private void drawTempTick(Canvas canvas, float x, float tempC, float top, float bottom) {
+        float y = yOfTemp(tempC, top, bottom);
+        canvas.drawText(Math.round(tempC) + "℃", x, y + Ui.dp(getContext(), 3.4f), tempLabelPaint);
+    }
+
+    /** 橙色温度线：叠加在电量曲线上；中间缺温度的点直接断开，不连假线。 */
+    private void drawTempCurve(Canvas canvas, float left, float right, float top, float bottom) {
+        tempPath.reset();
+        boolean down = false;
+        boolean any = false;
+        float lastX = 0;
+        float lastY = 0;
+        for (int i = 0; i < points.size(); i++) {
+            long[] p = points.get(i);
+            if (p.length < 3 || p[2] == ChargeStore.NO_TEMP) {
+                down = false;
+                continue;
+            }
+            float x = xOf(p[0], left, right);
+            float y = yOfTemp(p[2] / 10f, top, bottom);
+            if (!down) {
+                tempPath.moveTo(x, y);
+                down = true;
+            } else {
+                tempPath.lineTo(x, y);
+            }
+            lastX = x;
+            lastY = y;
+            any = true;
+        }
+        if (!any) {
+            return;
+        }
+        canvas.drawPath(tempPath, tempPaint);
+        canvas.drawCircle(lastX, lastY, Ui.dp(getContext(), 2.4f), tempDotPaint);
     }
 
     private void drawSpeed(Canvas canvas, float left, float right, float top, float bottom) {
@@ -321,7 +428,18 @@ public class ChargeChartView extends View {
         dotStrokePaint.setColor(0xFF2E7D32);
         canvas.drawCircle(x, y, Ui.dp(getContext(), 4.4f), dotStrokePaint);
 
+        boolean tipHasTemp = p.length > 2 && p[2] != ChargeStore.NO_TEMP;
+        if (tipHasTemp) {
+            float ty = yOfTemp(p[2] / 10f, top, bottom);
+            canvas.drawCircle(x, ty, Ui.dp(getContext(), 3.8f), dotFillPaint);
+            dotStrokePaint.setColor(0xFFF08A24);
+            canvas.drawCircle(x, ty, Ui.dp(getContext(), 3.8f), dotStrokePaint);
+        }
+
         String text = Format.time(p[0]) + " · " + p[1] + "%";
+        if (tipHasTemp) {
+            text += " · " + Format.temp((int) p[2]);
+        }
         float tw = tipTextPaint.measureText(text);
         float bw = tw + Ui.dp(getContext(), 18);
         float bh = Ui.dp(getContext(), 24);
@@ -345,6 +463,13 @@ public class ChargeChartView extends View {
 
     private float yOf(float level, float top, float bottom) {
         return top + (1 - Math.max(0, Math.min(100, level)) / 100f) * (bottom - top);
+    }
+
+    /** 温度 → 纵坐标（右轴）。 */
+    private float yOfTemp(float tempC, float top, float bottom) {
+        float ratio = (tempC - tempLo) / (tempHi - tempLo);
+        ratio = Math.max(0, Math.min(1, ratio));
+        return top + (1 - ratio) * (bottom - top);
     }
 
     /** 某一时刻的电量，用相邻采样点线性插值。 */
@@ -387,7 +512,7 @@ public class ChargeChartView extends View {
 
     private void updateTip(float x) {
         float left = padL;
-        float right = getWidth() - padR;
+        float right = hasTemp ? getWidth() - Ui.dp(getContext(), 36) : getWidth() - padR;
         if (right <= left) {
             return;
         }
