@@ -73,6 +73,11 @@ point(id, session_id, ts, level, temp)
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
 
+### 签名
+
+项目根目录放了 `keystore/debug.keystore`（标准 Android debug keystore：alias `androiddebugkey`，口令 `android`）时，
+debug / release 构建都会自动用它签名，换电脑打包也能覆盖安装；文件不存在时退回各自电脑默认的 debug 签名。
+
 ## 技术栈
 
 - Android SDK（minSdk 26 / targetSdk 34）
